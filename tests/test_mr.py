@@ -23,6 +23,11 @@ def _git(args: list[str], cwd: Path) -> None:
     subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
 
 
+def _out(args: list[str], cwd: Path) -> str:
+    proc = subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True, text=True)
+    return proc.stdout.strip()
+
+
 def _upstream(cwd: Path) -> str | None:
     proc = subprocess.run(
         ["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
@@ -73,11 +78,34 @@ def gitops_current_branch(cwd: Path) -> str:
     return out.stdout.strip()
 
 
-def test_mr_new_with_custom_base(git_repo: Path) -> None:
+def test_mr_new_with_custom_base_does_not_persist(git_repo: Path) -> None:
+    """`mr new X <base>` branches off *base* but leaves the worktree base intact."""
     _git(["branch", "custom-base", "main"], git_repo)
     assert cmd_new("feature-b", "custom-base", fetch=False) == 0
     assert gitops_current_branch(git_repo) == "feature-b"
-    assert base_store.get_base(git_repo) == "custom-base"
+    assert base_store.get_base(git_repo) == "origin/main"
+
+
+def test_mr_new_uses_default_ignoring_worktree_base(git_repo: Path) -> None:
+    """Regression: `mr new` must use the repo default, not the worktree base.
+
+    A per-worktree base (set via `mr base set`) exists for rebase/merge
+    against the *current* branch. `mr new` creates an unrelated branch, so it
+    must come from the default (origin/main here) and leave the worktree base
+    untouched — otherwise one branch off a non-default base would silently
+    retarget every later `mr new` / `mr rebase`.
+    """
+    _git(["branch", "alt", "main"], git_repo)
+    assert cmd_base_set("alt", fetch=False) == 0
+    assert base_store.get_base(git_repo) == "alt"
+    assert cmd_new("fresh", None, fetch=False) == 0
+    assert gitops_current_branch(git_repo) == "fresh"
+    # Branched from the default, not the worktree base.
+    assert _out(["rev-parse", "fresh^{commit}"], git_repo) == _out(
+        ["rev-parse", "origin/main^{commit}"], git_repo
+    )
+    # Worktree base untouched: later `mr rebase` still targets alt.
+    assert base_store.get_base(git_repo) == "alt"
 
 
 def test_mr_new_blocks_when_branch_exists(git_repo: Path) -> None:

@@ -163,9 +163,10 @@ def reset_base(cwd: Path, *, fetch: bool = False) -> str:
 
 
 def set_base_after_create(ref: str, cwd: Path) -> str:
-    """Record the creation base after ``mr new`` without re-validating.
+    """Write *ref* into this worktree's base pointer without re-validating.
 
-    ``mr new`` already validated/fetched, so this is a plain write.
+    Plain write; callers are responsible for validation. Used to plant a
+    known base state (chiefly in tests).
     """
     path = base_file_path(cwd)
     path.parent.mkdir(parents=True, exist_ok=True)

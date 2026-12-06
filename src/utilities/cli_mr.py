@@ -39,7 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
         "base",
         nargs="?",
         default=None,
-        help="Base ref (default: effective default). Accepts local or origin/<branch>.",
+        help="Base ref (default: repo-level default, e.g. origin/main). Accepts local or origin/<branch>.",
     )
     p_new.add_argument(
         "--no-fetch",
@@ -317,7 +317,7 @@ def cmd_new(branch: str, base: str | None, *, fetch: bool) -> int:
         print(f"error: branch '{branch}' already exists", file=sys.stderr)
         return 2
     try:
-        resolved_base = base if base is not None else base_store.get_base(cwd)
+        resolved_base = base if base is not None else base_store.get_effective_default(cwd)
     except gitops.GitError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -334,7 +334,6 @@ def cmd_new(branch: str, base: str | None, *, fetch: bool) -> int:
         if result.stderr:
             print(result.stderr.rstrip(), file=sys.stderr)
         return result.returncode
-    base_store.set_base_after_create(resolved_base, cwd)
     base_store.clear_pending_rebase_onto(cwd)
     print(f"Switched to a new branch '{branch}' from '{resolved_base}'")
     return 0
